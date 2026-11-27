@@ -49,7 +49,7 @@ small{display:block;text-align:center;color:var(--mute)}
 <script>
 const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e", RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 const $=id=>document.getElementById(id);
-let rx=null, dev=null, speed=0, angle=90, last="", lastSent=0, busy=false;
+let rx=null, dev=null, baseLabel="", speed=0, angle=90, last="", lastSent=0, busy=false;
 
 // ---- Vitesse : le curseur garde sa position ----
 const thr=$("thr");
@@ -79,12 +79,24 @@ track.parentElement.addEventListener("pointermove",e=>{if(e.currentTarget.hasPoi
 $("stop").onclick=()=>{speed=0;drawThr();centre();send(true)};
 
 // ---- Bluetooth ----
-function status(on,txt){$("st").className=on?"on":"";$("st").innerHTML="<b>●</b> "+txt;$("conn").textContent=on?"Déconnecter":"Connecter";}
+function status(on,txt){
+  baseLabel=txt;
+  $("st").className=on?"on":"";
+  $("st").innerHTML="<b>●</b> "+txt;
+  $("conn").textContent=on?"Déconnecter":"Connecter";
+}
+function showErr(msg){
+  if(!dev||!dev.gatt.connected)return;
+  $("st").innerHTML="<b>●</b> "+baseLabel+" <span style='color:var(--ko)'>("+msg+")</span>";
+}
 $("conn").onclick=async()=>{
   if(dev&&dev.gatt.connected){dev.gatt.disconnect();return;}
   if(!navigator.bluetooth){alert("Web Bluetooth indisponible : utilise Chrome (Android/PC) ou Bluefy (iOS).");return;}
   try{
-    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"BBC micro:bit"}],optionalServices:[SVC]});
+    dev=await navigator.bluetooth.requestDevice({
+      filters:[{namePrefix:"BBC micro:bit"},{namePrefix:"Microbit"}],
+      optionalServices:[SVC]
+    });
     dev.addEventListener("gattserverdisconnected",()=>{rx=null;status(false,"Déconnecté")});
     status(false,"Connexion…");
     const s=await (await dev.gatt.connect()).getPrimaryService(SVC);
@@ -95,13 +107,32 @@ $("conn").onclick=async()=>{
 async function send(force){
   if(!rx||busy)return;
   const f="V:"+speed+",S:"+angle, now=performance.now();
-  if(!force&&f===last&&now-lastSent<300)return; // battement de cœur 300 ms pour le fail-safe
+  if(!force&&f===last&&now-lastSent<300)return;
   busy=true;
-  try{await rx.writeValueWithoutResponse(new TextEncoder().encode(f+"\n"));last=f;lastSent=now;}
-  catch(e){}finally{busy=false}
+  const payload=new TextEncoder().encode(f+"\n");
+  try{
+    if(typeof rx.writeValueWithoutResponse==="function"){
+      await rx.writeValueWithoutResponse(payload);
+    }else{
+      await rx.writeValue(payload);
+    }
+    last=f;
+    lastSent=now;
+    $("st").innerHTML="<b>●</b> "+baseLabel+" ("+f+")";
+  }catch(e){
+    try{
+      await rx.writeValue(payload);
+      last=f;
+      lastSent=now;
+      $("st").innerHTML="<b>●</b> "+baseLabel+" ("+f+")";
+    }catch(e2){
+      showErr(e2&&e2.message?e2.message:(e&&e.message?e.message:"écriture impossible"));
+    }
+  }finally{busy=false}
 }
 setInterval(send,50);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){speed=0;drawThr();centre();send(true)}});
 </script>
 </body>
 </html>
+```[cite: 2]
