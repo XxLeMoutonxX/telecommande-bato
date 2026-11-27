@@ -20,7 +20,6 @@ main{flex:1;display:grid;grid-template-columns:110px 1fr;gap:12px;min-height:0}
 #thr{touch-action:none}
 #fill{position:absolute;left:0;right:0;bottom:0;background:var(--acc);height:0}
 #thrv{position:absolute;top:8px;left:0;right:0;text-align:center;font-weight:700;font-size:28px;mix-blend-mode:normal}
-.tick{position:absolute;left:0;right:0;height:2px;background:var(--line)}
 #rud{display:flex;flex-direction:column;justify-content:center}
 #track{position:relative;height:110px;margin:0 16px}
 #track:before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:var(--line);border-radius:2px}
@@ -55,7 +54,7 @@ let rx=null, dev=null, baseLabel="", speed=0, angle=90, last="", lastSent=0, bus
 const thr=$("thr");
 function setThr(e){
   const r=thr.getBoundingClientRect();
-  let p=Math.round((1-(e.clientY-r.top)/r.height)*100/5)*5; // pas de 5 %
+  let p=Math.round((1-(e.clientY-r.top)/r.height)*100/5)*5;
   speed=Math.max(0,Math.min(100,p)); drawThr();
 }
 function drawThr(){$("fill").style.height=speed+"%";$("thrv").textContent=speed+"%";}
@@ -63,7 +62,7 @@ thr.addEventListener("pointerdown",e=>{thr.setPointerCapture(e.pointerId);setThr
 thr.addEventListener("pointermove",e=>{if(thr.hasPointerCapture(e.pointerId))setThr(e)});
 
 // ---- Gouverne : rappel automatique au centre ----
-const track=$("track"), knob=$("knob"), EXPO=1.4; // >1 = plus fin autour du neutre
+const track=$("track"), knob=$("knob"), EXPO=1.4;
 function setRud(e){
   const r=track.getBoundingClientRect();
   let x=((e.clientX-r.left)/r.width)*2-1; x=Math.max(-1,Math.min(1,x));
@@ -99,19 +98,21 @@ $("conn").onclick=async()=>{
     });
     dev.addEventListener("gattserverdisconnected",()=>{rx=null;status(false,"Déconnecté")});
     status(false,"Connexion…");
-    const s=await (await dev.gatt.connect()).getPrimaryService(SVC);
+    const server=await dev.gatt.connect();
+    await new Promise(r=>setTimeout(r,200));
+    const s=await server.getPrimaryService(SVC);
     rx=await s.getCharacteristic(RX);
     status(true,"Connecté : "+dev.name);
   }catch(err){status(false,"Échec : "+err.message)}
 };
 async function send(force){
-  if(!rx||busy)return;
+  if(!rx||!dev||!dev.gatt.connected||busy)return;
   const f="V:"+speed+",S:"+angle, now=performance.now();
-  if(!force&&f===last&&now-lastSent<300)return;
+  if(!force&&f===last&&now-lastSent<350)return;
   busy=true;
   const payload=new TextEncoder().encode(f+"\n");
   try{
-    if(typeof rx.writeValueWithoutResponse==="function"){
+    if(rx.properties && rx.properties.writeWithoutResponse && typeof rx.writeValueWithoutResponse==="function"){
       await rx.writeValueWithoutResponse(payload);
     }else{
       await rx.writeValue(payload);
@@ -120,19 +121,11 @@ async function send(force){
     lastSent=now;
     $("st").innerHTML="<b>●</b> "+baseLabel+" ("+f+")";
   }catch(e){
-    try{
-      await rx.writeValue(payload);
-      last=f;
-      lastSent=now;
-      $("st").innerHTML="<b>●</b> "+baseLabel+" ("+f+")";
-    }catch(e2){
-      showErr(e2&&e2.message?e2.message:(e&&e.message?e.message:"écriture impossible"));
-    }
+    showErr(e&&e.message?e.message:"écriture impossible");
   }finally{busy=false}
 }
-setInterval(send,50);
+setInterval(send,150);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){speed=0;drawThr();centre();send(true)}});
 </script>
 </body>
 </html>
-```[cite: 2]
