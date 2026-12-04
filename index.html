@@ -50,7 +50,6 @@ const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e", RX="6e400002-b5a3-f393-e0a9-e5
 const $=id=>document.getElementById(id);
 let rx=null, dev=null, baseLabel="", speed=0, angle=90, last="", lastSent=0, busy=false;
 
-// ---- Vitesse : le curseur garde sa position ----
 const thr=$("thr");
 function setThr(e){
   const r=thr.getBoundingClientRect();
@@ -61,7 +60,6 @@ function drawThr(){$("fill").style.height=speed+"%";$("thrv").textContent=speed+
 thr.addEventListener("pointerdown",e=>{thr.setPointerCapture(e.pointerId);setThr(e)});
 thr.addEventListener("pointermove",e=>{if(thr.hasPointerCapture(e.pointerId))setThr(e)});
 
-// ---- Gouverne : rappel automatique au centre ----
 const track=$("track"), knob=$("knob"), EXPO=1.4;
 function setRud(e){
   const r=track.getBoundingClientRect();
@@ -77,7 +75,6 @@ track.parentElement.addEventListener("pointermove",e=>{if(e.currentTarget.hasPoi
 
 $("stop").onclick=()=>{speed=0;drawThr();centre();send(true)};
 
-// ---- Bluetooth ----
 function status(on,txt){
   baseLabel=txt;
   $("st").className=on?"on":"";
@@ -99,7 +96,7 @@ $("conn").onclick=async()=>{
     dev.addEventListener("gattserverdisconnected",()=>{rx=null;status(false,"Déconnecté")});
     status(false,"Connexion…");
     const server=await dev.gatt.connect();
-    await new Promise(r=>setTimeout(r,800)); // laisse la pile BLE Android se stabiliser
+    await new Promise(r=>setTimeout(r,1500));
     const s=await server.getPrimaryService(SVC);
     rx=await s.getCharacteristic(RX);
     status(true,"Connecté : "+dev.name);
@@ -112,7 +109,7 @@ async function send(force){
   busy=true;
   const payload=new TextEncoder().encode(f+"\n");
   try{
-    await rx.writeValue(payload); // écriture avec accusé de réception, forcée pour fiabilité sur Android
+    await rx.writeValue(payload);
     last=f;
     lastSent=now;
     $("st").innerHTML="<b>●</b> "+baseLabel+" ("+f+")";
@@ -120,7 +117,7 @@ async function send(force){
     showErr(e&&e.message?e.message:"écriture impossible");
   }finally{busy=false}
 }
-setInterval(send,500); // intervalle allongé pour éviter la congestion BLE sur Android
+setInterval(send,500);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){speed=0;drawThr();centre();send(true)}});
 </script>
 </body>
